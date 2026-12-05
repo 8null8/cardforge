@@ -31,10 +31,11 @@ and gaps are filled with the next regular card, so no paper is wasted.
    * **Quick add** at the top of *Your cards*: type a name (*fireball*, *goblin*, *action surge*) and tap a result
      to add it; tap again for another copy. It searches everything Card Forge can print from the official and
      partnered books (5e.tools' own search index, downloaded once and kept for a week). Works on phones too;
-   * **Encounter tables** (for DMs, at the top of *Your cards*): pick an adventure or book and its random encounter
-     tables are listed (its other tables you roll on are folded away below). **+ Table** adds a table card with its
-     dice ranges; **+ Table & creatures** also adds a card for every creature on it, each as its own entry. Covers
-     every official adventure and book on 5e.tools, including Xanathar's terrain tables by level;
+   * **Encounters & features** (for DMs, at the top of *Your cards*): pick an adventure or book and its random
+     encounter tables are listed, then an adventure's **common features** (the *General Features* of each location:
+     its light, ceilings, doors, walls...), then its other tables you roll on. **+ Table** / **+ Features** adds a card;
+     **+ Table & creatures** also adds a card for every creature on it, each as its own entry. Covers every official
+     adventure and book on 5e.tools, including Xanathar's terrain tables by level;
    * copy entry links from 5e.tools and paste them into Card Forge (or just press Ctrl+V on the page);
    * on a 5e.tools list page, pin entries and use **Download Pinned List**, then open that file in Card Forge
      (or drop it on the list);
@@ -141,8 +142,9 @@ advertising it.
    | **Card, else index** | a normal card (one or two sides); if it doesn't fit, the smallest index card that does |
    | **3×5 index card** | always a 3×5 index card (moves up to 5×8 if it doesn't fit) |
    | **5×8 index card** | always a 5×8 index card |
-4. **Encounter tables:** on an adventure's or book's page, **🎲 This adventure's encounter tables** opens your Card
-   Forge site with that adventure's tables ready to add (with or without their creatures).
+4. **Encounters & features:** on an adventure's or book's page, **🎲 This adventure's encounters & features** opens
+   your Card Forge site with that adventure's encounter tables and common features ready to add (with or without
+   their creatures).
 5. **Whole lists:** on Spells, Items, Bestiary, Feats and the other list pages, filter or search the list as usual
    (or pin entries with the site's **p** key). The panel then shows:
    * **📋 As one list card** — one reference card listing every entry with its key details and no descriptions
@@ -181,8 +183,9 @@ from the [Releases page](https://github.com/8null8/cardforge/releases/latest) an
 
 * **Windows:** drag the exported `.txt` onto `make_cards.bat` (or double-click it and paste links, or type names:
   *fireball*, *2x goblin warrior*; it lists the matches to pick from). For random encounter tables type `tables`
-  and an adventure or book (*tables curse of strahd*, *tables xge*): pick tables by number, then say whether you
-  also want a card for each creature on them.
+  and an adventure or book (*tables curse of strahd*, *tables xge*); for an adventure's common features type
+  `features` and its name (*features lost mine*). Pick them by number, then say whether you also want a card for
+  each creature on them.
 * **Linux:** `./make_cards.sh cardforge-list-2026-10-23.txt`
 Each time it runs it asks four quick questions: **paper size**, **double- or single-sided printer**,
 **which edge the paper flips on** and **pictures on creature and item cards** (none, back or front) — plus, when some entries are long, how to print those
@@ -202,7 +205,7 @@ Options (only needed if you want to skip the questions, e.g. in a script):
 | `--big fold` / `3x5` / `5x8` | format for long entries, all categories (spells, items, monsters, class features, other) |
 | `--index-on paper` / `stock` | cut index cards from paper, or print on index-card stock |
 | `--images off` / `back` / `front` | pictures on creature and item cards: none, in the medallion on the back, or under the title on the front |
-| `--table-creatures` | for each table from an adventure or book in the list, also a card for every creature on it |
+| `--table-creatures` | for each table or common features section from an adventure or book in the list, also a card for every creature on it |
 | `--no-ask` | don't ask anything; use your last answers |
 | `--min-font 7` | smallest text size before a card grows to two sides / foldable (default 6.5pt) |
 | `--gap 0.1` | add white space between cards (inches); default 0 = single cuts |
@@ -258,8 +261,10 @@ dialog — switch it to 100% / Actual size.
 
 One link per line. `#` starts a comment. Copies: `3x <link>` or `<link> x3`.
 A table from an adventure or book is `adventure.html#<id>,<chapter>,cardforge:table~<title>` (`book.html` for
-books); the website's *Encounter tables* and the offline `tables` command write these for you:
-`https://5e.tools/adventure.html#cos,4,cardforge:table~Random%20Encounters%20in%20Castle%20Ravenloft`.
+books), and an adventure's common features `...,cardforge:features~<place>`; the website's *Encounters & features*
+and the offline `tables` / `features` commands write these for you:
+`https://5e.tools/adventure.html#cos,4,cardforge:table~Random%20Encounters%20in%20Castle%20Ravenloft`,
+`https://5e.tools/adventure.html#lmop,1,cardforge:features~Cragmaw%20Hideout`.
 
 A list card is a block (the userscript writes these too):
 

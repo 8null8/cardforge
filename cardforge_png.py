@@ -72,7 +72,7 @@ def main(argv=None):
     ap.add_argument("--scale", type=float, default=3,
                     help="pixels per CSS pixel, 1-6 (default 3: 288 dpi, a standard card is 720 px wide)")
     ap.add_argument("--table-creatures", action="store_true",
-                    help="for tables from adventures and books (random encounters), also an image of each creature on them")
+                    help="for tables and common features from adventures and books, also an image of each creature on them")
     ap.add_argument("--no-ask", action="store_true", help="never ask questions; use saved/default settings")
     ap.add_argument("--data-dir", help="use a local copy of the 5etools 'data' folder instead of downloading")
     ap.add_argument("--brew-dir", action="append",

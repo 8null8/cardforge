@@ -1606,6 +1606,55 @@
     };
   }
 
+  // ----- an adventure's "General Features" / "Common Features" (what a location's light, doors, walls... are like)
+  // Linked like tables: "adventure.html#lmop,1,cardforge:features~<title>[~<n>]".
+  const FEATURES_COLOR = "#4b4a6b";
+  const FEATURES_RE = /\bfeatures\b/i;
+  const NOT_FEATURES_RE = /\b(?:optional|class|subclass|background|racial|species)\s+features\b/i;
+  const GENERIC_FEATURES = ["features", "general features", "common features", "area features", "interior features"];
+
+  /** an adventure's features sections in reading order: [{section, path (section names), chapter, page}] */
+  function doc_feature_sections(doc) {
+    const out = [];
+    const walk = (node, path, chapter, page) => {
+      if (isDict(node)) {
+        page = has(node, "page") ? node.page : page;
+        const nm = get(node, "name");
+        if (typeof nm === "string" && FEATURES_RE.test(nm) && !NOT_FEATURES_RE.test(nm) && T(get(node, "entries"))) {
+          out.push({ section: node, path, chapter, page });
+          return;
+        }
+        for (const v of Object.values(node)) {
+          if (isList(v) || isDict(v)) walk(v, typeof nm === "string" && nm ? path.concat([nm]) : path, chapter, page);
+        }
+      } else if (isList(node)) {
+        for (const x of node) walk(x, path, chapter, page);
+      }
+    };
+    or(get(doc, "data"), []).forEach((ch, i) => walk(ch, [], i, null));
+    return out;
+  }
+  /** the place a features section describes: the section it's in ('Cragmaw Hideout') */
+  const features_place = x => (x.path.length ? label_text(x.path[x.path.length - 1]).replace(/^chapter\s+\d+:\s*/i, "") : "");
+  /** 'General Features' of Cragmaw Hideout -> 'Cragmaw Hideout'; 'Temple Features' stays as it is */
+  function features_title(x) {
+    const name = label_text(x.section.name), place = features_place(x);
+    return GENERIC_FEATURES.includes(name.toLowerCase()) && place ? place : name;
+  }
+  function build_features_card(x, doc_name, source) {
+    const sec = x.section;
+    const b = new Blocks();
+    render_entries(get(sec, "entries"), b);
+    const name = label_text(sec.name), place = features_place(x), title = features_title(x);
+    return {
+      cat: "other", name: title, sub: (title !== name ? name : place || "Features") + " · " + doc_name,
+      hdr: "", blocks: b.out, src: src_line({ source, page: x.page }), color: FEATURES_COLOR,
+      corner: "", creatures: table_creatures(sec),
+      back: { kind: "features", label: "Location", big: "", bigsub: name.toUpperCase(), line: doc_name,
+        icon: "eye", color: FEATURES_COLOR },
+    };
+  }
+
   function ent_hash(e, page = "") {
     if (page === "deities.html") return `${pyStr(get(e, "name", ""))}_${pyStr(get(e, "pantheon", ""))}_${pyStr(get(e, "source", ""))}`.toLowerCase();
     if (page === "races.html" && T(get(e, "raceName"))) return `${pyStr(get(e, "name", ""))} (${pyStr(e.raceName)})_${pyStr(get(e, "source", ""))}`.toLowerCase();
@@ -1750,16 +1799,36 @@
       }
       return [meta, out];
     }
+    /** an adventure's common / general features sections, for picking them:
+     *  [its entry, [{title, name, place, url, creatures}]] */
+    doc_feature_list(kind, doc_id) {
+      const [meta, doc] = this.doc(kind, doc_id);
+      const out = [], seen = new Map();
+      for (const x of doc_feature_sections(doc)) {
+        const title = features_title(x);
+        const n = (seen.get(title.toLowerCase()) || 0) + 1;
+        seen.set(title.toLowerCase(), n);
+        const url = `https://5e.tools/${kind}.html#${pyStr(meta.id).toLowerCase()},${x.chapter},cardforge:features~`
+          + quote_all(title) + (n > 1 ? `~${n}` : "");
+        out.push({ title, name: label_text(x.section.name), place: features_place(x), url, creatures: table_creatures(x.section) });
+      }
+      return [meta, out];
+    }
+    /** a table ("cardforge:table~") or features section ("cardforge:features~") of an adventure or book */
     resolve_doc_table(kind, u) {
       const parts = u.fragment.split(",");
-      const sel = parts.slice(1).find(p => p.toLowerCase().startsWith("cardforge:table~"));
-      if (!sel) throw new Error(`that link is the whole ${kind}: pick one of its tables`);
+      const sel = parts.slice(1).find(p => /^cardforge:(?:table|features)~/i.test(p));
+      if (!sel) throw new Error(`that link is the whole ${kind}: pick one of its tables or features`);
+      const what = split1(sel, "~")[0].split(":").slice(1).join(":").toLowerCase();
       const bits = sel.split("~").slice(1).map(unquote).concat([""]);
       const [meta, doc] = this.doc(kind, unquote(parts[0]).trim());
-      const hits = this.all_doc_tables(meta, doc).filter(x => table_title(x).toLowerCase() === bits[0].trim().toLowerCase());
+      const want = bits[0].trim().toLowerCase();
+      let hits, build;
+      if (what === "features") { hits = doc_feature_sections(doc).filter(x => features_title(x).toLowerCase() === want); build = build_features_card; }
+      else { hits = this.all_doc_tables(meta, doc).filter(x => table_title(x).toLowerCase() === want); build = build_table_card; }
       const n = or(_int(bits[1]), 1);
-      if (hits.length < n) throw new Error(`couldn't find the table '${bits[0]}' in ${get(meta, "name")}`);
-      return build_table_card(hits[n - 1], or(get(meta, "name"), meta.id), or(get(meta, "source"), meta.id));
+      if (hits.length < n) throw new Error(`couldn't find the ${what === "features" ? "features" : "table"} '${bits[0]}' in ${get(meta, "name")}`);
+      return build(hits[n - 1], or(get(meta, "name"), meta.id), or(get(meta, "source"), meta.id));
     }
 
     // ----- pictures

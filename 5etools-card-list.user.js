@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         5e.tools → CardForge list
 // @namespace    5e-cardforge
-// @version      1.8
+// @version      1.9
 // @description  Collect spells, items, monsters, class features, filtered lists, generated loot and more on 5e.tools into a list, then send it to your Card Forge site (or export a .txt for cardforge.py)
 // @match        https://5e.tools/*
 // @match        https://www.5e.tools/*
@@ -372,7 +372,7 @@
       <button class="cf-add" ${c ? "" : "disabled"}>${c ? (inList ? "+1 more: " : "+ Add: ") + esc(c.name) : isClassPage() ? "Use the 🃏+ buttons next to each feature" : "Open an entry to add it"}</button>
       ${c && pageName() === "spells" ? `<div class="cf-listrow"><span class="lbl">This spell:</span><button class="cf-asscroll" title="Add this spell as a spell scroll card (its own colour and back, with the scroll's save DC and attack bonus)">📜 Add as a spell scroll</button></div>` : ""}
       <div class="cf-defrow"><span>New entries:</span><select class="cf-def" title="Format for entries you add from now on">${fmtOptions(defaultFormat())}</select>${l.length ? `<button class="cf-all" title="Use this format for every entry in the list">Apply to all</button>` : ""}</div>
-      ${docRef() ? `<div class="cf-listrow"><span class="lbl">Tables:</span><button class="cf-tables all" title="Opens Card Forge with this ${docRef().kind}'s random encounter tables (and its other tables you roll on), to add them and the creatures on them to your list there">🎲 This ${docRef().kind}'s encounter tables</button></div>` : ""}
+      ${docRef() ? `<div class="cf-listrow"><span class="lbl">DM:</span><button class="cf-tables all" title="Opens Card Forge with this ${docRef().kind}'s random encounter tables${docRef().kind === "adventure" ? ", common features" : ""} and other tables you roll on, to add them and the creatures on them to your list there">🎲 This ${docRef().kind}'s ${docRef().kind === "adventure" ? "encounters &amp; features" : "encounter tables"}</button></div>` : ""}
       ${isLootPage() ? `<div class="cf-listrow"><span class="lbl">Newest loot:</span>
         <button class="cf-lootcard" title="The most recent result as one loot card">📋 As one loot card</button>
         <button class="cf-lootitems all" title="Each item from the most recent result as its own card (no coins, gems or art objects)">➕ Add items as cards</button></div>` : ""}

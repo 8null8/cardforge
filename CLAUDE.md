@@ -15,7 +15,9 @@ Card Forge turns 5e.tools entries into printable cards. Two front ends share one
   copies update themselves from `https://cards.arcvein.org/5etools-card-list.user.js`.
 - Tables from adventures and books (random encounters): `doc_tables`, `table_title`, `table_creatures`,
   `build_table_card`, `encounter_tables` (encounters.json) and `Resolver.doc_table_list` / `resolve_doc_table` exist
-  in both builders (same output). Links: `adventure.html#cos,4,cardforge:table~<title>[~<n>]`.
+  in both builders (same output). Links: `adventure.html#cos,4,cardforge:table~<title>[~<n>]`. An adventure's
+  "General / Common Features" sections work the same way: `doc_feature_sections`, `features_title`,
+  `build_features_card`, `Resolver.doc_feature_list`; links `...,cardforge:features~<title>[~<n>]`.
 - Quick add (search by name): `search_entries` / `search` exist in both `cardforge.py` and `web/core.js` and must
   give identical results; they read 5etools' `search/index.json` (+ `index-partnered.json`) from GitHub.
 - `hosting/`: Proxmox LXC installer, nginx setup, the GitHub auto-update mode (`github-setup.sh`) and the site

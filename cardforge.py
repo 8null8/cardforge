@@ -27,7 +27,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-VERSION = "1.13"
+VERSION = "1.14"
 SCRIPT_DIR = Path(__file__).resolve().parent
 TEMPLATE = SCRIPT_DIR / "card_template.html"
 
@@ -1904,6 +1904,61 @@ def build_table_card(x, doc_name, source):
     }
 
 
+# ----- an adventure's "General Features" / "Common Features" (what a location's light, doors, walls... are like)
+# Linked like tables: "adventure.html#lmop,1,cardforge:features~<title>[~<n>]".
+FEATURES_COLOR = "#4b4a6b"
+FEATURES_RE = re.compile(r"\bfeatures\b", re.I)
+NOT_FEATURES_RE = re.compile(r"\b(?:optional|class|subclass|background|racial|species)\s+features\b", re.I)
+GENERIC_FEATURES = ("features", "general features", "common features", "area features", "interior features")
+
+
+def doc_feature_sections(doc):
+    """An adventure's features sections in reading order: [{section, path (section names), chapter, page}]."""
+    out = []
+
+    def walk(node, path, chapter, page):
+        if isinstance(node, dict):
+            page = node.get("page", page)
+            nm = node.get("name")
+            if isinstance(nm, str) and FEATURES_RE.search(nm) and not NOT_FEATURES_RE.search(nm) and node.get("entries"):
+                out.append({"section": node, "path": path, "chapter": chapter, "page": page})
+                return
+            for v in node.values():
+                if isinstance(v, (list, dict)):
+                    walk(v, path + [nm] if isinstance(nm, str) and nm else path, chapter, page)
+        elif isinstance(node, list):
+            for x in node:
+                walk(x, path, chapter, page)
+    for i, ch in enumerate(doc.get("data") or []):
+        walk(ch, [], i, None)
+    return out
+
+
+def features_place(x):
+    """The place a features section describes: the section it's in ('Cragmaw Hideout')."""
+    return re.sub(r"^chapter\s+\d+:\s*", "", label_text(x["path"][-1]), flags=re.I) if x["path"] else ""
+
+
+def features_title(x):
+    """'General Features' of Cragmaw Hideout -> 'Cragmaw Hideout'; 'Temple Features' stays as it is."""
+    name, place = label_text(x["section"]["name"]), features_place(x)
+    return place if name.lower() in GENERIC_FEATURES and place else name
+
+
+def build_features_card(x, doc_name, source):
+    sec = x["section"]
+    b = Blocks()
+    render_entries(sec.get("entries"), b)
+    name, place, title = label_text(sec["name"]), features_place(x), features_title(x)
+    return {
+        "cat": "other", "name": title, "sub": (name if title != name else place or "Features") + " · " + doc_name,
+        "hdr": "", "blocks": b.out, "src": src_line({"source": source, "page": x["page"]}), "color": FEATURES_COLOR,
+        "corner": "", "creatures": table_creatures(sec),
+        "back": {"kind": "features", "label": "Location", "big": "", "bigsub": name.upper(), "line": doc_name,
+                 "icon": "eye", "color": FEATURES_COLOR},
+    }
+
+
 def ent_hash(e, page=""):
     if page == "deities.html":
         return f"{e.get('name', '')}_{e.get('pantheon', '')}_{e.get('source', '')}".lower()
@@ -2058,18 +2113,38 @@ class Resolver:
                         "creatures": table_creatures(x["table"])})
         return meta, out
 
+    def doc_feature_list(self, kind, doc_id):
+        """An adventure's common / general features sections, for picking them:
+        (its entry, [{title, name, place, url, creatures}])."""
+        meta, doc = self.doc(kind, doc_id)
+        out, seen = [], {}
+        for x in doc_feature_sections(doc):
+            title = features_title(x)
+            seen[title.lower()] = n = seen.get(title.lower(), 0) + 1
+            url = (f"https://5e.tools/{kind}.html#{str(meta['id']).lower()},{x['chapter']},cardforge:features~"
+                   + urllib.parse.quote(title, safe="") + (f"~{n}" if n > 1 else ""))
+            out.append({"title": title, "name": label_text(x["section"]["name"]), "place": features_place(x), "url": url,
+                        "creatures": table_creatures(x["section"])})
+        return meta, out
+
     def resolve_doc_table(self, kind, u):
+        """A table ("cardforge:table~") or features section ("cardforge:features~") of an adventure or book."""
         parts = u.fragment.split(",")
-        sel = next((p for p in parts[1:] if p.lower().startswith("cardforge:table~")), None)
+        sel = next((p for p in parts[1:] if re.match(r"cardforge:(?:table|features)~", p, re.I)), None)
         if not sel:
-            raise ValueError(f"that link is the whole {kind}: pick one of its tables")
+            raise ValueError(f"that link is the whole {kind}: pick one of its tables or features")
+        what = sel.split("~", 1)[0].split(":", 1)[1].lower()
         bits = [urllib.parse.unquote(x) for x in sel.split("~")[1:]] + [""]
         meta, doc = self.doc(kind, urllib.parse.unquote(parts[0]).strip())
-        hits = [x for x in self.all_doc_tables(meta, doc) if table_title(x).lower() == bits[0].strip().lower()]
+        want = bits[0].strip().lower()
+        if what == "features":
+            hits, build = [x for x in doc_feature_sections(doc) if features_title(x).lower() == want], build_features_card
+        else:
+            hits, build = [x for x in self.all_doc_tables(meta, doc) if table_title(x).lower() == want], build_table_card
         n = _int(bits[1]) or 1
         if len(hits) < n:
-            raise ValueError(f"couldn't find the table '{bits[0]}' in {meta.get('name')}")
-        return build_table_card(hits[n - 1], meta.get("name") or meta["id"], meta.get("source") or meta["id"])
+            raise ValueError(f"couldn't find the {'features' if what == 'features' else 'table'} '{bits[0]}' in {meta.get('name')}")
+        return build(hits[n - 1], meta.get("name") or meta["id"], meta.get("source") or meta["id"])
 
     # ----- pictures
     def _fluff_pool(self, kind, source):
@@ -2674,15 +2749,16 @@ def pick_numbers(ans, count):
     return out
 
 
-def pick_tables(data, query):
-    """The paste prompt's 'tables <adventure or book>': links for the tables the user picks, and their creatures."""
+def pick_tables(data, query, what="tables"):
+    """The paste prompt's 'tables <adventure or book>' and 'features <adventure>': links for the tables or
+    common features the user picks, and the creatures on them."""
     res = Resolver(data)
     docs = ([("adventure", m) for m in data.get("adventures.json").get("adventure") or []]
-            + [("book", m) for m in data.get("books.json").get("book") or []])
+            + ([("book", m) for m in data.get("books.json").get("book") or []] if what == "tables" else []))
     q = search_norm(query)
     hits = [d for d in docs if q == search_norm(d[1].get("id", ""))] or [d for d in docs if q in search_norm(d[1].get("name", ""))]
     if not hits:
-        print(f"  no adventure or book called '{query}'")
+        print(f"  no {'adventure or book' if what == 'tables' else 'adventure'} called '{query}'")
         return []
     if len(hits) > 1:
         for i, (kind, m) in enumerate(hits[:9], 1):
@@ -2690,6 +2766,17 @@ def pick_tables(data, query):
         ans = input("   Which one? (number, Enter = 1) ").strip()
         hits = [hits[int(ans) - 1]] if ans.isdigit() and 1 <= int(ans) <= min(9, len(hits)) else hits[:1]
     kind, m = hits[0]
+    if what == "features":
+        meta, feats = res.doc_feature_list(kind, m["id"])
+        if not feats:
+            print(f"  {meta.get('name')} has no common features sections")
+            return []
+        print(f"  {meta.get('name')}: {len(feats)} common features section{'s' if len(feats) != 1 else ''}")
+        for i, f in enumerate(feats, 1):
+            print(f"   {i:3}. {f['title']} ({f['name'] if f['title'] == f['place'] else f['place']}"
+                  + (f", {len(f['creatures'])} creatures" if f["creatures"] else "") + ")")
+        ans = input("   Which ones? (numbers like 1,3 or 2-5, 'all', Enter = none) ").strip()
+        return _picked_lines([feats[i] for i in pick_numbers(ans, len(feats))], "features section")
     meta, tables = res.doc_table_list(kind, m["id"])
     enc = [t for t in tables if t["encounter"]]
     shown = enc or tables
@@ -2708,7 +2795,11 @@ def pick_tables(data, query):
             shown = tables
             continue
         break
-    picked = [shown[i] for i in pick_numbers(ans, len(shown))]
+    return _picked_lines([shown[i] for i in pick_numbers(ans, len(shown))], "table")
+
+
+def _picked_lines(picked, noun):
+    """Links for the picked tables / features sections, then (if wanted) for the creatures on them."""
     if not picked:
         return []
     lines = [t["url"] for t in picked]
@@ -2717,7 +2808,8 @@ def pick_tables(data, query):
         a2 = input(f"   Also a card for each creature on {'them' if len(picked) > 1 else 'it'} ({len(creatures)})? [Y/n] ").strip().lower()
         if not a2.startswith("n"):
             lines += creatures
-    print(f"  + {len(picked)} table{'s' if len(picked) != 1 else ''}" + (f" and {len(lines) - len(picked)} creatures" if len(lines) > len(picked) else ""))
+    print(f"  + {len(picked)} {noun}{'s' if len(picked) != 1 else ''}"
+          + (f" and {len(lines) - len(picked)} creatures" if len(lines) > len(picked) else ""))
     return lines
 
 
@@ -2728,6 +2820,7 @@ def interactive(make_data=None):
           + ". Empty line to finish.")
     if make_data:
         print("For an adventure's or book's random encounter tables, type tables and its name: tables curse of strahd")
+        print("For an adventure's common features (a location's light, doors, walls...): features lost mine")
     print()
     lines, entries = [], None
     while True:
@@ -2737,10 +2830,10 @@ def interactive(make_data=None):
             break
         if not s:
             break
-        m = re.match(r"^tables?\s+(.+)$", s, re.I)
+        m = re.match(r"^(tables?|features?)\s+(.+)$", s, re.I)
         if make_data and m and not Path(s).exists():
             try:
-                lines += pick_tables(make_data(), m.group(1))
+                lines += pick_tables(make_data(), m.group(2), "features" if m.group(1).lower().startswith("feature") else "tables")
             except EOFError:
                 break
             except Exception as e:
@@ -3473,7 +3566,7 @@ def main(argv=None):
     ap.add_argument("--images", choices=["off", "back", "front"],
                     help="pictures on creature and item cards: off, on the back (in the medallion) or on the front (asked if not given)")
     ap.add_argument("--table-creatures", action="store_true",
-                    help="for tables from adventures and books (random encounters), also a card for each creature on them")
+                    help="for tables and common features from adventures and books, also a card for each creature on them")
     ap.add_argument("--no-ask", action="store_true", help="never ask questions; use saved/default settings")
     ap.add_argument("--calibrate", action="store_true",
                     help="make a printer alignment test page, then enter what you read to correct the back side")

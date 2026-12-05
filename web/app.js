@@ -133,8 +133,9 @@
       const m = u.fragment.match(/cardforge:s?cf~([^~,]*)/i);
       name = m ? titleCase(decodeURIComponent(m[1])) : "Class feature";
     }
-    const tm = u.fragment.match(/cardforge:table~([^~,]*)/i);   // a table from an adventure or book
+    const tm = u.fragment.match(/cardforge:(?:table|features)~([^~,]*)/i);   // a table or features from an adventure or book
     if (!name && tm) name = C.unquote(tm[1]);
+    if (!lab && /cardforge:features~/i.test(u.fragment)) kind = "Features";
     if (!name) name = h ? titleCase(h.replace(/_[^_]*$/, "")) : e.url;
     if (/,cardforge:scroll/i.test(u.fragment)) kind = "Spell scroll";
     return { kind, name: st.name || name, sub: "" };
@@ -298,36 +299,43 @@
     tblList.textContent = "";
     if (!id) { tblNoteSet(""); return; }
     tblNoteSet("Getting the tables…");
-    let meta, tables;
-    try { [meta, tables] = await withData(res => res.doc_table_list(kind, id)); }
-    catch (e) { if (seq === tblSeq) tblNoteSet(`Couldn't get that ${kind}: ${e.message || e}`); return; }
+    let meta, tables, features;
+    try {
+      [meta, tables, features] = await withData(res => {
+        const [m, ts] = res.doc_table_list(kind, id);
+        return [m, ts, kind === "adventure" ? res.doc_feature_list(kind, id)[1] : []];
+      });
+    } catch (e) { if (seq === tblSeq) tblNoteSet(`Couldn't get that ${kind}: ${e.message || e}`); return; }
     if (seq !== tblSeq) return;
     const enc = tables.filter(t => t.encounter), other = tables.filter(t => !t.encounter);
-    tblNoteSet(tables.length ? "" : `${meta.name} has no tables to roll on.`);
-    const list = ts => { const ul = el("ul", { class: "trows" }); for (const t of ts) ul.append(tableRow(t)); return ul; };
-    if (enc.length) tblList.append(el("h3", { text: `Random encounter tables (${enc.length})` }), list(enc));
-    if (other.length) tblList.append(el("details", { open: enc.length ? null : true },
-      el("summary", { text: `${enc.length ? "Other tables" : "Tables"} you roll on (${other.length})` }), list(other)));
+    tblNoteSet(tables.length || features.length ? "" : `${meta.name} has no tables to roll on.`);
+    const list = (ts, what) => { const ul = el("ul", { class: "trows" }); for (const t of ts) ul.append(tableRow(t, what)); return ul; };
+    if (enc.length) tblList.append(el("h3", { text: `Random encounter tables (${enc.length})` }), list(enc, "table"));
+    if (features.length) tblList.append(el("h3", { text: `Common features (${features.length})` }), list(features, "features"));
+    if (other.length) tblList.append(el("details", { open: enc.length || features.length ? null : true },
+      el("summary", { text: `${enc.length ? "Other tables" : "Tables"} you roll on (${other.length})` }), list(other, "table")));
   }
-  function tableRow(t) {
-    const n = t.creatures.length;
-    const info = [t.dice, n ? `${n} creature${n === 1 ? "" : "s"}` : "", t.section].filter(Boolean).join(" · ");
+  /** one table or features section: what = "table" | "features" */
+  function tableRow(t, what) {
+    const n = t.creatures.length, noun = what === "features" ? "Features" : "Table";
+    const where = what === "features" ? (t.title === t.place ? t.name : t.place) : "";
+    const info = [t.dice, where, n ? `${n} creature${n === 1 ? "" : "s"}` : "", t.section].filter(Boolean).join(" · ");
     const acts = el("span", { class: "ta" });
     const draw = () => {
       acts.textContent = "";
       const have = inList(t.url), missing = t.creatures.filter(c => !inList(c.url)).length;
-      if (have) acts.append(el("span", { class: "done", text: n && !missing ? "✓ Table and creatures" : "✓ Table" }));
-      if (!have) acts.append(el("button", { type: "button", class: "btn small ghost", text: "+ Table", onclick: () => { addTable(t, false); draw(); } }));
+      if (have) acts.append(el("span", { class: "done", text: n && !missing ? `✓ ${noun} and creatures` : `✓ ${noun}` }));
+      if (!have) acts.append(el("button", { type: "button", class: "btn small ghost", text: `+ ${noun}`, onclick: () => { addTable(t, false, noun); draw(); } }));
       if (missing) acts.append(el("button", { type: "button", class: "btn small",
-        text: have ? `+ ${missing} creature${missing === 1 ? "" : "s"}` : `+ Table & ${n} creature${n === 1 ? "" : "s"}`,
-        onclick: () => { addTable(t, true); draw(); } }));
+        text: have ? `+ ${missing} creature${missing === 1 ? "" : "s"}` : `+ ${noun} & ${n} creature${n === 1 ? "" : "s"}`,
+        onclick: () => { addTable(t, true, noun); draw(); } }));
     };
     draw();
     return el("li", {}, el("span", { class: "tt" }, el("span", { class: "tn", text: t.title }), el("span", { class: "tm", text: info })), acts);
   }
-  function addTable(t, creatures) {   // the table, and each creature on it as its own entry
+  function addTable(t, creatures, noun = "Table") {   // the table (or features), and each creature on it as its own entry
     let n = 0;
-    if (!inList(t.url)) entries.push({ kind: "link", url: t.url, copies: 1, want: "", label: `Table: ${t.title}` });
+    if (!inList(t.url)) entries.push({ kind: "link", url: t.url, copies: 1, want: "", label: `${noun}: ${t.title}` });
     if (creatures) for (const c of t.creatures) {
       if (inList(c.url)) continue;
       entries.push({ kind: "link", url: c.url, copies: 1, want: "", label: `Creature: ${c.name === c.name.toLowerCase() ? titleCase(c.name) : c.name}` });

@@ -79,7 +79,7 @@ body.nogap .panel, body.nogap .fold .panel { border-radius: 0; }
 .sgrid > div { background: color-mix(in srgb, #000 4.5%, var(--paper)); border-radius: 2pt; padding: .15em .3em; font-size: .92em; }
 .lbl { display: block; font-size: .78em; text-transform: uppercase; letter-spacing: .06em; color: var(--c); font-weight: 700; }
 .mat { font-size: .82em; font-style: italic; margin-top: .25em; }
-.scrollinfo { font-size: .86em; margin-bottom: .3em; padding: .12em .35em; border: .8pt dashed var(--c); border-radius: 2pt;
+.scrollinfo { font-size: .86em; margin-bottom: .3em; padding: .12em .35em; border: .8pt solid color-mix(in srgb, var(--c) 60%, var(--paper)); border-radius: 2pt;
   background: color-mix(in srgb, #7a4a1c 8%, var(--paper)); text-align: center; }
 .cls { font-size: .78em; margin-top: .2em; color: #555; }
 .mline { font-size: .95em; }
@@ -98,8 +98,10 @@ body.nogap .panel, body.nogap .fold .panel { border-radius: 0; }
 .body .mbox p { margin-bottom: .16em; }
 .body .mbox.mstat { text-align: left; padding: .08em .35em; margin-bottom: .2em; }
 .body .mbox.mstat b { color: var(--c); }
-.body .mbox.head { border-bottom-style: dashed; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-.body .mbox.cont { border-top-style: dashed; border-top-left-radius: 0; border-top-right-radius: 0; }
+/* a box split over two sides: its open edge is a faint line (not dashed: Chrome draws dashes on a rounded box
+   through a transparency group, which a printer then has to flatten) */
+.body .mbox.head { border-bottom-color: color-mix(in srgb, var(--c) 18%, var(--paper)); border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.body .mbox.cont { border-top-color: color-mix(in srgb, var(--c) 18%, var(--paper)); border-top-left-radius: 0; border-top-right-radius: 0; }
 .body h4.sec + .mbox, .body h4.sec + p { margin-top: .3em; }
 
 .body { flex: 1 1 auto; min-height: 0; overflow: hidden; }

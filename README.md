@@ -27,10 +27,14 @@ and gaps are filled with the next regular card, so no paper is wasted.
 
 ## The website
 
-1. **Collect your picks**, any of four ways:
+1. **Collect your picks**, any of five ways:
    * **Quick add** at the top of *Your cards*: type a name (*fireball*, *goblin*, *action surge*) and tap a result
      to add it; tap again for another copy. It searches everything Card Forge can print from the official and
      partnered books (5e.tools' own search index, downloaded once and kept for a week). Works on phones too;
+   * **Encounter tables** (for DMs, at the top of *Your cards*): pick an adventure or book and its random encounter
+     tables are listed (its other tables you roll on are folded away below). **+ Table** adds a table card with its
+     dice ranges; **+ Table & creatures** also adds a card for every creature on it, each as its own entry. Covers
+     every official adventure and book on 5e.tools, including Xanathar's terrain tables by level;
    * copy entry links from 5e.tools and paste them into Card Forge (or just press Ctrl+V on the page);
    * on a 5e.tools list page, pin entries and use **Download Pinned List**, then open that file in Card Forge
      (or drop it on the list);
@@ -137,7 +141,9 @@ advertising it.
    | **Card, else index** | a normal card (one or two sides); if it doesn't fit, the smallest index card that does |
    | **3×5 index card** | always a 3×5 index card (moves up to 5×8 if it doesn't fit) |
    | **5×8 index card** | always a 5×8 index card |
-4. **Whole lists:** on Spells, Items, Bestiary, Feats and the other list pages, filter or search the list as usual
+4. **Encounter tables:** on an adventure's or book's page, **🎲 This adventure's encounter tables** opens your Card
+   Forge site with that adventure's tables ready to add (with or without their creatures).
+5. **Whole lists:** on Spells, Items, Bestiary, Feats and the other list pages, filter or search the list as usual
    (or pin entries with the site's **p** key). The panel then shows:
    * **📋 As one list card** — one reference card listing every entry with its key details and no descriptions
      (you're asked for a title; the active filters are filled in for you). Long lists carry on over several
@@ -151,18 +157,18 @@ advertising it.
    | Items | Name, type, rarity, attunement (cost and weight for mundane gear) |
    | Feats / Other features | Name, category or type, prerequisite |
    | Species / Backgrounds / Deities / Conditions | Name plus size and speed / skills / pantheon, alignment, domains / type |
-5. **Generated loot:** on the Loot Generator page every rolled result gets two buttons (the panel has the same two
+6. **Generated loot:** on the Loot Generator page every rolled result gets two buttons (the panel has the same two
    for the newest result):
    * **🃏 Loot card** — the whole result on one card: coins, gemstones and art objects (with their values),
      dragon-hoard trinkets, and a table of the magic items with type, rarity and attunement.
    * **➕ Items** — each item as its own card. Coins, gems and art objects are left out; a spell scroll adds the
      rolled spell as a **spell scroll card** (see below); an item rolled twice gets two copies.
-6. **Spell scrolls:** on a spell's page the panel has **📜 Add as a spell scroll**. A scroll card is easy to tell
+7. **Spell scrolls:** on a spell's page the panel has **📜 Add as a spell scroll**. A scroll card is easy to tell
    apart from the plain spell: brown instead of the spell colour, a dashed banner under the title with
    *Spell Scroll · rarity · save DC · attack bonus* (from the scroll table for that spell level), a line on how the
    scroll is used, and a back that says **SPELL SCROLL** with the spell level in the medallion. Scrolls from the loot
    generator come out as scroll cards automatically.
-7. **Class features:** on a class page every class and subclass feature heading gets a small **🃏+** button
+8. **Class features:** on a class page every class and subclass feature heading gets a small **🃏+** button
    — subclass features included (pick the subclass at the top of the page to show its features).
    Feature cards show the class and level on the front, and the back is coloured per class with the level in the middle.
    You can also paste the link 5e.tools copies when you click a class feature's title.
@@ -174,7 +180,9 @@ from the [Releases page](https://github.com/8null8/cardforge/releases/latest) an
 
 
 * **Windows:** drag the exported `.txt` onto `make_cards.bat` (or double-click it and paste links, or type names:
-  *fireball*, *2x goblin warrior*; it lists the matches to pick from).
+  *fireball*, *2x goblin warrior*; it lists the matches to pick from). For random encounter tables type `tables`
+  and an adventure or book (*tables curse of strahd*, *tables xge*): pick tables by number, then say whether you
+  also want a card for each creature on them.
 * **Linux:** `./make_cards.sh cardforge-list-2026-10-23.txt`
 Each time it runs it asks four quick questions: **paper size**, **double- or single-sided printer**,
 **which edge the paper flips on** and **pictures on creature and item cards** (none, back or front) — plus, when some entries are long, how to print those
@@ -194,6 +202,7 @@ Options (only needed if you want to skip the questions, e.g. in a script):
 | `--big fold` / `3x5` / `5x8` | format for long entries, all categories (spells, items, monsters, class features, other) |
 | `--index-on paper` / `stock` | cut index cards from paper, or print on index-card stock |
 | `--images off` / `back` / `front` | pictures on creature and item cards: none, in the medallion on the back, or under the title on the front |
+| `--table-creatures` | for each table from an adventure or book in the list, also a card for every creature on it |
 | `--no-ask` | don't ask anything; use your last answers |
 | `--min-font 7` | smallest text size before a card grows to two sides / foldable (default 6.5pt) |
 | `--gap 0.1` | add white space between cards (inches); default 0 = single cuts |
@@ -248,6 +257,10 @@ dialog — switch it to 100% / Actual size.
 ## List file format
 
 One link per line. `#` starts a comment. Copies: `3x <link>` or `<link> x3`.
+A table from an adventure or book is `adventure.html#<id>,<chapter>,cardforge:table~<title>` (`book.html` for
+books); the website's *Encounter tables* and the offline `tables` command write these for you:
+`https://5e.tools/adventure.html#cos,4,cardforge:table~Random%20Encounters%20in%20Castle%20Ravenloft`.
+
 A list card is a block (the userscript writes these too):
 
 ```

@@ -71,6 +71,8 @@ def main(argv=None):
     ap.add_argument("--images", choices=["on", "off"], help="pictures on creature and item cards (asked if not given)")
     ap.add_argument("--scale", type=float, default=3,
                     help="pixels per CSS pixel, 1-6 (default 3: 288 dpi, a standard card is 720 px wide)")
+    ap.add_argument("--table-creatures", action="store_true",
+                    help="for tables from adventures and books (random encounters), also an image of each creature on them")
     ap.add_argument("--no-ask", action="store_true", help="never ask questions; use saved/default settings")
     ap.add_argument("--data-dir", help="use a local copy of the 5etools 'data' folder instead of downloading")
     ap.add_argument("--brew-dir", action="append",
@@ -98,7 +100,7 @@ def main(argv=None):
     out = Path(a.out) if a.out else (first_txt.with_name(first_txt.stem + "-images") if first_txt else Path.cwd() / "card-images")
 
     data = cf.data_for(links, a.data_dir, a.refresh, a.brew_dir)
-    cards = cf.fetch_cards(links, cf.Resolver(data, images=pictures))
+    cards = cf.fetch_cards(links, cf.Resolver(data, images=pictures), a.table_creatures)
     if not cards:
         print("Nothing to make.")
         return 1

@@ -13,6 +13,9 @@ Card Forge turns 5e.tools entries into printable cards. Two front ends share one
   button and `cardforge_png.py` alike.
 - `5etools-card-list.user.js`: the Tampermonkey list collector. Bump `@version` on every change - installed
   copies update themselves from `https://cards.arcvein.org/5etools-card-list.user.js`.
+- Tables from adventures and books (random encounters): `doc_tables`, `table_title`, `table_creatures`,
+  `build_table_card`, `encounter_tables` (encounters.json) and `Resolver.doc_table_list` / `resolve_doc_table` exist
+  in both builders (same output). Links: `adventure.html#cos,4,cardforge:table~<title>[~<n>]`.
 - Quick add (search by name): `search_entries` / `search` exist in both `cardforge.py` and `web/core.js` and must
   give identical results; they read 5etools' `search/index.json` (+ `index-partnered.json`) from GitHub.
 - `hosting/`: Proxmox LXC installer, nginx setup, the GitHub auto-update mode (`github-setup.sh`) and the site
@@ -20,7 +23,8 @@ Card Forge turns 5e.tools entries into printable cards. Two front ends share one
   PDF downloads (the site only shows Download PDF when `GET api/pdf` answers `{"ok": true}`) and the visitor count
   (`/var/lib/cardforge/visits.json`). It imports `cardforge.py`, installed next to it, to print PDFs.
 - PDFs must stay flat (no transparency, so printers don't have to flatten them): `card_template.html` uses only
-  solid colours (mix shades with the paper via color-mix() / mix(), never rgba(), opacity or see-through SVG), and
+  solid colours (mix shades with the paper via color-mix() / mix(), never rgba(), opacity or see-through SVG; no
+  dashed borders on rounded boxes either: Chrome draws those through a transparency group), and
   bakes a solid background into pictures before printing (sets `body[data-pictures]` when done). PDFs are printed
   through Chrome's DevTools (`Chrome` / `print_page` in `cardforge.py`), which waits for that flag. Check a PDF with
   a scan for `/SMask`, `/ca` or `/CA` below 1, and `/S /Transparency`.

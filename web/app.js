@@ -117,7 +117,7 @@
     "optionalfeatures.html": "Option", "rewards.html": "Reward", "trapshazards.html": "Trap/hazard", "objects.html": "Object",
     "languages.html": "Language", "deities.html": "Deity", "actions.html": "Action", "variantrules.html": "Rule",
     "psionics.html": "Psionic", "charcreationoptions.html": "Character option", "cultsboons.html": "Cult/boon",
-    "senses.html": "Sense", "skills.html": "Skill", "decks.html": "Card" };
+    "senses.html": "Sense", "skills.html": "Skill", "decks.html": "Card", "adventure.html": "Table", "book.html": "Table" };
   const titleCase = s => s.replace(/(^|[\s(\-/])([a-z])/g, (m, a, b) => a + b.toUpperCase());
 
   function describe(e) {
@@ -133,6 +133,8 @@
       const m = u.fragment.match(/cardforge:s?cf~([^~,]*)/i);
       name = m ? titleCase(decodeURIComponent(m[1])) : "Class feature";
     }
+    const tm = u.fragment.match(/cardforge:table~([^~,]*)/i);   // a table from an adventure or book
+    if (!name && tm) name = C.unquote(tm[1]);
     if (!name) name = h ? titleCase(h.replace(/_[^_]*$/, "")) : e.url;
     if (/,cardforge:scroll/i.test(u.fragment)) kind = "Spell scroll";
     return { kind, name: st.name || name, sub: "" };
@@ -258,6 +260,94 @@
   });
   hitsEl.addEventListener("click", ev => { const b = ev.target.closest(".hit"); if (b) quickAdd(hits[+b.dataset.i]); });
 
+  // ------------------------------------------------------------------ encounter tables from adventures and books
+  /** fn(resolver), once the data it needs is downloaded (kept for a week like the rest) */
+  async function withData(fn) {
+    const res = new C.Resolver(new C.Data({ extraBase: S.data_base ? normBase(S.data_base) : null, store: STORE }));
+    for (let i = 0; i < 12; i++) {
+      try { return fn(res); }
+      catch (e) { if (!(e instanceof C.NeedData)) throw e; STORE.set(e.req.key, await load(e.req)); }
+    }
+    throw new Error("too many downloads");
+  }
+  const tblSel = $("#tbl-doc"), tblList = $("#tbl-list"), tblNote = $("#tbl-note");
+  const tblNoteSet = t => { tblNote.textContent = t || ""; tblNote.hidden = !t; };
+  let tblDocs = false, tblSeq = 0;
+  async function openTables(pick) {
+    setFolded($("#listcard"), false);
+    $("#adder").hidden = $("#texted").hidden = true;
+    $("#tables").hidden = false;
+    if (!tblDocs) {
+      tblNoteSet("Getting the list of adventures and books…");
+      try {
+        tblDocs = await withData(res => ["adventure", "book"].map(kind =>
+          [kind, (res.data.get(`${kind}s.json`)[kind] || []).map(m => ({ id: String(m.id).toLowerCase(), name: String(m.name || m.id) }))]));
+      } catch (e) { tblDocs = false; tblNoteSet("Couldn't get the list of adventures and books. Check your connection."); return; }
+      for (const [kind, docs] of tblDocs) {
+        const g = el("optgroup", { label: kind === "adventure" ? "Adventures" : "Books" });
+        for (const d of docs.slice().sort((a, b) => a.name.localeCompare(b.name))) g.append(el("option", { value: `${kind}:${d.id}`, text: d.name }));
+        tblSel.append(g);
+      }
+      tblNoteSet("");
+    }
+    if (pick) tblSel.value = pick;
+    if (tblSel.value) showTables(); else tblSel.focus();
+  }
+  async function showTables() {
+    const [kind, id] = tblSel.value.split(":"), seq = ++tblSeq;
+    tblList.textContent = "";
+    if (!id) { tblNoteSet(""); return; }
+    tblNoteSet("Getting the tables…");
+    let meta, tables;
+    try { [meta, tables] = await withData(res => res.doc_table_list(kind, id)); }
+    catch (e) { if (seq === tblSeq) tblNoteSet(`Couldn't get that ${kind}: ${e.message || e}`); return; }
+    if (seq !== tblSeq) return;
+    const enc = tables.filter(t => t.encounter), other = tables.filter(t => !t.encounter);
+    tblNoteSet(tables.length ? "" : `${meta.name} has no tables to roll on.`);
+    const list = ts => { const ul = el("ul", { class: "trows" }); for (const t of ts) ul.append(tableRow(t)); return ul; };
+    if (enc.length) tblList.append(el("h3", { text: `Random encounter tables (${enc.length})` }), list(enc));
+    if (other.length) tblList.append(el("details", { open: enc.length ? null : true },
+      el("summary", { text: `${enc.length ? "Other tables" : "Tables"} you roll on (${other.length})` }), list(other)));
+  }
+  function tableRow(t) {
+    const n = t.creatures.length;
+    const info = [t.dice, n ? `${n} creature${n === 1 ? "" : "s"}` : "", t.section].filter(Boolean).join(" · ");
+    const acts = el("span", { class: "ta" });
+    const draw = () => {
+      acts.textContent = "";
+      const have = inList(t.url), missing = t.creatures.filter(c => !inList(c.url)).length;
+      if (have) acts.append(el("span", { class: "done", text: n && !missing ? "✓ Table and creatures" : "✓ Table" }));
+      if (!have) acts.append(el("button", { type: "button", class: "btn small ghost", text: "+ Table", onclick: () => { addTable(t, false); draw(); } }));
+      if (missing) acts.append(el("button", { type: "button", class: "btn small",
+        text: have ? `+ ${missing} creature${missing === 1 ? "" : "s"}` : `+ Table & ${n} creature${n === 1 ? "" : "s"}`,
+        onclick: () => { addTable(t, true); draw(); } }));
+    };
+    draw();
+    return el("li", {}, el("span", { class: "tt" }, el("span", { class: "tn", text: t.title }), el("span", { class: "tm", text: info })), acts);
+  }
+  function addTable(t, creatures) {   // the table, and each creature on it as its own entry
+    let n = 0;
+    if (!inList(t.url)) entries.push({ kind: "link", url: t.url, copies: 1, want: "", label: `Table: ${t.title}` });
+    if (creatures) for (const c of t.creatures) {
+      if (inList(c.url)) continue;
+      entries.push({ kind: "link", url: c.url, copies: 1, want: "", label: `Creature: ${c.name === c.name.toLowerCase() ? titleCase(c.name) : c.name}` });
+      n++;
+    }
+    saveList(); renderRows();
+    toast(`Added ${t.title}` + (n ? ` and ${n} creature${n === 1 ? "" : "s"}` : ""));
+  }
+  $("#btn-tables").addEventListener("click", () => openTables());
+  $("#tbl-close").addEventListener("click", () => { $("#tables").hidden = true; });
+  tblSel.addEventListener("change", showTables);
+  function checkTablesLink() {   // "#tables=adventure:cos": the collector's "Encounter tables" button on 5e.tools
+    const m = location.hash.match(/^#tables=(adventure|book):([^&]+)/i);
+    if (!m) return;
+    history.replaceState(null, "", location.pathname + location.search);
+    openTables(`${m[1].toLowerCase()}:${decodeURIComponent(m[2]).toLowerCase()}`);
+    $("#listcard").scrollIntoView({ block: "start" });
+  }
+  window.addEventListener("hashchange", checkTablesLink);
+
   // list editing events
   $("#rows").addEventListener("change", ev => {
     const i = +ev.target.dataset.i;
@@ -274,7 +364,7 @@
     saveList(); renderRows();
     toast(`Removed ${describe(gone).name}`, "Undo", () => { entries.splice(i, 0, gone); saveList(); renderRows(); });
   });
-  $("#btn-add").addEventListener("click", () => { $("#texted").hidden = true; $("#adder").hidden = false; $("#add-text").focus(); });
+  $("#btn-add").addEventListener("click", () => { $("#texted").hidden = $("#tables").hidden = true; $("#adder").hidden = false; $("#add-text").focus(); });
   $("#add-cancel").addEventListener("click", () => { $("#adder").hidden = true; $("#add-text").value = ""; });
   $("#add-ok").addEventListener("click", () => {
     const list = parseText($("#add-text").value);
@@ -282,7 +372,7 @@
     addEntries(list);
   });
   $("#btn-text").addEventListener("click", () => {
-    $("#adder").hidden = true; $("#texted").hidden = false;
+    $("#adder").hidden = $("#tables").hidden = true; $("#texted").hidden = false;
     $("#list-text").value = toText(entries);
     $("#list-text").focus();
   });
@@ -919,4 +1009,5 @@
   showSettings();
   renderRows();
   checkImport();
+  checkTablesLink();
 })();

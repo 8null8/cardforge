@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap">
-<link rel="stylesheet" href="web/app.css?v=1.12">
+<link rel="stylesheet" href="web/app.css?v=1.13">
 </head>
 <body>
 
@@ -37,6 +37,7 @@
       <span class="count" id="count" aria-live="polite"></span>
       <div class="head-actions">
         <button type="button" class="link" id="btn-add">Paste links</button>
+        <button type="button" class="link" id="btn-tables">Encounter tables</button>
         <button type="button" class="link" id="btn-file">Open a list file</button>
         <button type="button" class="link" id="btn-text">Edit as text</button>
         <button type="button" class="link" id="btn-save">Save list</button>
@@ -58,6 +59,14 @@
         <button type="button" class="btn" id="add-ok">Add to my cards</button>
         <button type="button" class="link" id="add-cancel">Cancel</button>
       </div>
+    </div>
+
+    <div class="tables" id="tables" hidden>
+      <label for="tbl-doc">Random encounter tables (and other tables you roll on) from an adventure or book</label>
+      <select id="tbl-doc"><option value="">Choose an adventure or book…</option></select>
+      <p class="find-note" id="tbl-note" aria-live="polite" hidden></p>
+      <div id="tbl-list"></div>
+      <div class="adder-actions"><button type="button" class="link" id="tbl-close">Close</button></div>
     </div>
 
     <div class="texted" id="texted" hidden>
@@ -196,7 +205,7 @@
 <input type="file" id="file" accept=".txt,.list,.json,text/plain,application/json" multiple hidden>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toast-text"></span><button type="button" id="toast-act" hidden></button></div>
 
-<script src="web/core.js?v=1.12"></script>
-<script src="web/app.js?v=1.12"></script>
+<script src="web/core.js?v=1.13"></script>
+<script src="web/app.js?v=1.13"></script>
 </body>
 </html>

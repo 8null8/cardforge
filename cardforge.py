@@ -27,7 +27,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-VERSION = "1.12"
+VERSION = "1.13"
 SCRIPT_DIR = Path(__file__).resolve().parent
 TEMPLATE = SCRIPT_DIR / "card_template.html"
 
@@ -1782,6 +1782,128 @@ def build_loot_card(spec, item_rows):
 
 # --------------------------------------------------------------------------- lookup
 
+# ----- tables from adventures and books (random encounters and other tables you roll on)
+# A table is linked as "adventure.html#cos,4,cardforge:table~<title>[~<n>]" (book.html for books): the adventure's
+# id, its chapter (so the link also opens the right chapter on 5e.tools), the table's title and, when several tables
+# share a title, which one.
+TABLE_COLOR = "#3d4f3a"
+TABLE_DICE_RE = re.compile(r"^\s*\d*d(?:\d+|%)(?:\s*[+x×]\s*\d*d\d+)*\s*$", re.I)
+
+
+def doc_tables(doc):
+    """Every table in an adventure or book, in reading order: [{table, path (section names), chapter, page}]."""
+    out = []
+
+    def walk(node, path, chapter, page):
+        if isinstance(node, dict):
+            page = node.get("page", page)
+            if node.get("type") == "table":
+                out.append({"table": node, "path": path, "chapter": chapter, "page": page})
+                return
+            nm = node.get("name")
+            for v in node.values():
+                if isinstance(v, (list, dict)):
+                    walk(v, path + [nm] if isinstance(nm, str) and nm else path, chapter, page)
+        elif isinstance(node, list):
+            for x in node:
+                walk(x, path, chapter, page)
+    for i, ch in enumerate(doc.get("data") or []):
+        walk(ch, [], i, None)
+    return out
+
+
+def label_text(v):
+    """A column label or section name as plain text."""
+    return re.sub(r"<[^>]+>", "", inline(v)).strip()
+
+
+def table_dice(t):
+    """The dice a table is rolled with ('d20', 'd12 + d8', 'd100'), or '' if it isn't a table you roll on."""
+    cols = t.get("colLabels") or []
+    d = label_text(cols[0]) if cols else ""
+    return d if TABLE_DICE_RE.match(d) else ""
+
+
+def table_title(x):
+    """A table's caption, or (most tables in adventures have none) the section it's in, plus its column if that helps."""
+    t = x["table"]
+    if t.get("caption"):
+        return label_text(t["caption"])
+    sec = label_text(x["path"][-1]) if x["path"] else "Table"
+    cols = t.get("colLabels") or []
+    lab = label_text(cols[-1]) if len(cols) > 1 else ""
+    return f"{sec}: {lab}" if lab and lab.lower() not in sec.lower() else sec
+
+
+def table_is_encounter(x):
+    """A random encounter table: it says so, or it's in a section about encounters and names creatures."""
+    if not table_dice(x["table"]):
+        return False
+    return ("encounter" in table_title(x).lower()
+            or ("encounter" in " ".join(x["path"][-2:]).lower() and bool(table_creatures(x["table"]))))
+
+
+def encounter_tables(encounters, source):
+    """The level-band tables in encounters.json (Xanathar's terrains, Bigby's, Spelljammer...) for one book or
+    adventure, in doc_tables' form."""
+    out = []
+    for e in (encounters or {}).get("encounter") or []:
+        if str(e.get("source", "")).lower() != str(source).lower():
+            continue
+        name = str(e.get("name", ""))
+        for t in e.get("tables") or []:
+            title = name if "encounter" in name.lower() else name + " Encounters"
+            if t.get("minlvl") is not None and t.get("maxlvl") is not None:
+                title += f" (Levels {t['minlvl']}–{t['maxlvl']})"
+            rows = []
+            for r in t.get("table") or []:
+                roll = {"exact": r.get("min")} if r.get("min") == r.get("max") else {"min": r.get("min"), "max": r.get("max")}
+                rows.append([{"type": "cell", "roll": roll}, r.get("result", "")])
+            out.append({"table": {"type": "table", "caption": title, "colLabels": [t.get("diceExpression") or "d100", "Encounter"],
+                                  "colStyles": ["col-2 text-center", "col-10"], "rows": rows},
+                        "path": ["Random Encounters"], "chapter": None, "page": e.get("page")})
+    return out
+
+
+def table_creatures(t):
+    """Every creature a table names, first appearance first: [{name, url}] (an untagged source means the MM)."""
+    out, seen = [], set()
+
+    def walk(v):
+        if isinstance(v, str):
+            for m in re.finditer(r"\{@creature ([^}]*)\}", v):
+                p = m.group(1).split("|")
+                name, src = p[0].strip(), (p[1].strip() if len(p) > 1 and p[1].strip() else "MM")
+                key = f"{name}_{src}".lower()
+                if name and key not in seen:
+                    seen.add(key)
+                    out.append({"name": name, "url": "https://5e.tools/bestiary.html#" + urllib.parse.quote(key)})
+        elif isinstance(v, dict):
+            for x in v.values():
+                walk(x)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x)
+    walk(t)
+    return out
+
+
+def build_table_card(x, doc_name, source):
+    t = x["table"]
+    b = Blocks()
+    render_table({k: v for k, v in t.items() if k != "caption"}, b)   # the title is the card's name
+    dice, enc = table_dice(t), table_is_encounter(x)
+    short = dice.replace(" ", "") if len(dice.replace(" ", "")) <= 4 else ""
+    return {
+        "cat": "other", "name": table_title(x), "sub": ("Random encounters" if enc else "Table") + " · " + doc_name,
+        "hdr": "", "blocks": b.out, "src": src_line({"source": source, "page": x["page"]}), "color": TABLE_COLOR,
+        "corner": short, "creatures": table_creatures(t),
+        "back": {"kind": "table", "label": "Random Encounters" if enc else "Table", "big": short,
+                 "bigsub": "ROLL" if short else (dice.upper() or "TABLE"), "line": doc_name,
+                 "icon": "skull" if enc else "book", "color": TABLE_COLOR},
+    }
+
+
 def ent_hash(e, page=""):
     if page == "deities.html":
         return f"{e.get('name', '')}_{e.get('pantheon', '')}_{e.get('source', '')}".lower()
@@ -1853,6 +1975,10 @@ class Resolver:
             if raw:
                 raise ValueError("class features can't go in a list card")
             return self.resolve_class_feature(u)
+        if page in ("adventure.html", "book.html"):
+            if raw:
+                raise ValueError("tables from adventures and books can't go in a list card")
+            return self.resolve_doc_table(page[:-5], u)
         if not h or "_" not in h:
             raise ValueError("link has no entry selected (the part after # is missing)")
         src = h.rsplit("_", 1)[1]
@@ -1893,6 +2019,57 @@ class Resolver:
             raise ValueError(f"'{page}' pages aren't supported yet (spells, items, bestiary, class features, feats, backgrounds, "
                              f"races, conditions, optional features, rewards, traps, objects, deities, languages, actions, rules are)")
         raise ValueError("couldn't find that entry in the 5e.tools data, its partnered/homebrew collection or prerelease content")
+
+    # ----- tables from adventures and books
+    def doc(self, kind, doc_id):
+        """An adventure or book by id ('cos', 'xge'): (its entry in adventures.json / books.json, its contents)."""
+        idx = self.data.get(f"{kind}s.json").get(kind) or []
+        meta = next((x for x in idx if str(x.get("id", "")).lower() == str(doc_id).lower()), None)
+        if meta is None:
+            raise ValueError(f"there's no {kind} '{doc_id}' in the 5e.tools data")
+        d = self.data.get(f"{kind}/{kind}-{str(meta['id']).lower()}.json")
+        return meta, ((d or {}).get(f"{kind}Data") or [{}])[0]
+
+    def all_doc_tables(self, meta, doc):
+        """The tables in an adventure's or book's text, then its tables from encounters.json (minus copies of
+        tables the text already has)."""
+        text = doc_tables(doc)
+        last_col = lambda x: [inline(r[-1] if isinstance(r, list) and r else r) for r in x["table"].get("rows") or []]
+        have = [last_col(x) for x in text]
+        extra = encounter_tables(self.data.get("encounters.json", optional=True), meta.get("source") or meta.get("id"))
+        return text + [x for x in extra if last_col(x) not in have]
+
+    def doc_table_list(self, kind, doc_id):
+        """The tables you roll on in an adventure or book, for picking them:
+        (its entry, [{title, dice, encounter, section, url, creatures}])."""
+        meta, doc = self.doc(kind, doc_id)
+        out, seen = [], {}
+        for x in self.all_doc_tables(meta, doc):
+            title = table_title(x)
+            seen[title.lower()] = n = seen.get(title.lower(), 0) + 1
+            dice = table_dice(x["table"])
+            if not dice:
+                continue
+            url = (f"https://5e.tools/{kind}.html#{str(meta['id']).lower()},"
+                   + (f"{x['chapter']}," if x["chapter"] is not None else "") + "cardforge:table~"
+                   + urllib.parse.quote(title, safe="") + (f"~{n}" if n > 1 else ""))
+            out.append({"title": title, "dice": dice, "encounter": table_is_encounter(x),
+                        "section": " › ".join(label_text(p) for p in x["path"][-2:]), "url": url,
+                        "creatures": table_creatures(x["table"])})
+        return meta, out
+
+    def resolve_doc_table(self, kind, u):
+        parts = u.fragment.split(",")
+        sel = next((p for p in parts[1:] if p.lower().startswith("cardforge:table~")), None)
+        if not sel:
+            raise ValueError(f"that link is the whole {kind}: pick one of its tables")
+        bits = [urllib.parse.unquote(x) for x in sel.split("~")[1:]] + [""]
+        meta, doc = self.doc(kind, urllib.parse.unquote(parts[0]).strip())
+        hits = [x for x in self.all_doc_tables(meta, doc) if table_title(x).lower() == bits[0].strip().lower()]
+        n = _int(bits[1]) or 1
+        if len(hits) < n:
+            raise ValueError(f"couldn't find the table '{bits[0]}' in {meta.get('name')}")
+        return build_table_card(hits[n - 1], meta.get("name") or meta["id"], meta.get("source") or meta["id"])
 
     # ----- pictures
     def _fluff_pool(self, kind, source):
@@ -2484,11 +2661,74 @@ def pick_by_name(entries, text):
     return (f"{copies}x " if copies > 1 else "") + hits[0]["url"]
 
 
+def pick_numbers(ans, count):
+    """'1,3', '2-5', 'all' -> [0-based indexes]; anything else -> []."""
+    if ans.strip().lower() == "all":
+        return list(range(count))
+    out = []
+    for part in re.split(r"[,\s]+", ans.strip()):
+        m = re.fullmatch(r"(\d+)(?:-(\d+))?", part)
+        if m:
+            a, b = int(m.group(1)), int(m.group(2) or m.group(1))
+            out += [i - 1 for i in range(min(a, b), max(a, b) + 1) if 1 <= i <= count and i - 1 not in out]
+    return out
+
+
+def pick_tables(data, query):
+    """The paste prompt's 'tables <adventure or book>': links for the tables the user picks, and their creatures."""
+    res = Resolver(data)
+    docs = ([("adventure", m) for m in data.get("adventures.json").get("adventure") or []]
+            + [("book", m) for m in data.get("books.json").get("book") or []])
+    q = search_norm(query)
+    hits = [d for d in docs if q == search_norm(d[1].get("id", ""))] or [d for d in docs if q in search_norm(d[1].get("name", ""))]
+    if not hits:
+        print(f"  no adventure or book called '{query}'")
+        return []
+    if len(hits) > 1:
+        for i, (kind, m) in enumerate(hits[:9], 1):
+            print(f"   {i}. {m.get('name')} ({kind})")
+        ans = input("   Which one? (number, Enter = 1) ").strip()
+        hits = [hits[int(ans) - 1]] if ans.isdigit() and 1 <= int(ans) <= min(9, len(hits)) else hits[:1]
+    kind, m = hits[0]
+    meta, tables = res.doc_table_list(kind, m["id"])
+    enc = [t for t in tables if t["encounter"]]
+    shown = enc or tables
+    if not tables:
+        print(f"  {meta.get('name')} has no tables to roll on")
+        return []
+    while True:
+        print(f"  {meta.get('name')}: " + (f"{len(enc)} random encounter table{'s' if len(enc) != 1 else ''}" if shown is enc
+                                           else f"{len(tables)} table{'s' if len(tables) != 1 else ''} to roll on"))
+        for i, t in enumerate(shown, 1):
+            print(f"   {i:3}. {t['title']} ({t['dice']}" + (f", {len(t['creatures'])} creatures" if t["creatures"] else "") + ")")
+        more = shown is enc and len(tables) > len(enc)
+        ans = input("   Which ones? (numbers like 1,3 or 2-5, 'all'" + (", 'more' for its other tables" if more else "")
+                    + ", Enter = none) ").strip()
+        if more and ans.lower() == "more":
+            shown = tables
+            continue
+        break
+    picked = [shown[i] for i in pick_numbers(ans, len(shown))]
+    if not picked:
+        return []
+    lines = [t["url"] for t in picked]
+    creatures = list(dict.fromkeys(x["url"] for t in picked for x in t["creatures"]))
+    if creatures:
+        a2 = input(f"   Also a card for each creature on {'them' if len(picked) > 1 else 'it'} ({len(creatures)})? [Y/n] ").strip().lower()
+        if not a2.startswith("n"):
+            lines += creatures
+    print(f"  + {len(picked)} table{'s' if len(picked) != 1 else ''}" + (f" and {len(lines) - len(picked)} creatures" if len(lines) > len(picked) else ""))
+    return lines
+
+
 def interactive(make_data=None):
     """Read links, list files or (with make_data) names to search for, until an empty line."""
     print(f"5e CardForge {VERSION}")
     print("Paste 5e.tools links (one per line) or the path to a .txt list" + (", or type a name to search for it" if make_data else "")
-          + ". Empty line to finish.\n")
+          + ". Empty line to finish.")
+    if make_data:
+        print("For an adventure's or book's random encounter tables, type tables and its name: tables curse of strahd")
+    print()
     lines, entries = [], None
     while True:
         try:
@@ -2497,6 +2737,15 @@ def interactive(make_data=None):
             break
         if not s:
             break
+        m = re.match(r"^tables?\s+(.+)$", s, re.I)
+        if make_data and m and not Path(s).exists():
+            try:
+                lines += pick_tables(make_data(), m.group(1))
+            except EOFError:
+                break
+            except Exception as e:
+                print(f"  ! couldn't get the tables: {e}")
+            continue
         if make_data and "://" not in s and ".html#" not in s and not s.startswith("[") and not Path(s).exists():
             if entries is None:
                 print("  (getting the 5e.tools index...)")
@@ -2899,11 +3148,17 @@ def data_for(links, data_dir=None, refresh=False, brew_dirs=None):
     return Data(data_dir, refresh, extra, brew_dirs=brew_dirs)
 
 
-def fetch_cards(links, res):
-    """A card for every link (also used by cardforge_png.py); entries that fail are reported and left out."""
+def fetch_cards(links, res, table_creatures=False):
+    """A card for every link (also used by cardforge_png.py); entries that fail are reported and left out.
+    table_creatures: after a table from an adventure or book, a card for each creature on it (once each)."""
     cards = []
     print(f"Fetching {len(links)} entr{'y' if len(links) == 1 else 'ies'}...")
-    for link, n, want in links:
+    links = list(links)
+    have = {str(l).lower() for l, _, _ in links if isinstance(l, str)}
+    i = 0
+    while i < len(links):
+        link, n, want = links[i]
+        i += 1
         try:
             if isinstance(link, (ListSpec, LootSpec)):
                 c = res.build_list(link) if isinstance(link, ListSpec) else res.build_loot(link)
@@ -2919,6 +3174,10 @@ def fetch_cards(links, res):
             extra_info = (f" (loot, {len(link.items)} magic items)" if isinstance(link, LootSpec)
                           else f" ({c['sub'].split(' ')[0]} entries)" if c.get("isList") else "")
             print(f"  + {c['name']}{extra_info}" + (f"  x{n}" if n > 1 else ""))
+            if table_creatures and c.get("creatures"):
+                new = [x["url"] for x in c["creatures"] if x["url"].lower() not in have]
+                have.update(u.lower() for u in new)
+                links[i:i] = [(u, 1, None) for u in new]   # right after their table
         except Exception as e:
             warn(f"{link}\n      {e}")
     return cards
@@ -3213,6 +3472,8 @@ def main(argv=None):
                        help="double-sided printer: one file with fronts and backs interleaved")
     ap.add_argument("--images", choices=["off", "back", "front"],
                     help="pictures on creature and item cards: off, on the back (in the medallion) or on the front (asked if not given)")
+    ap.add_argument("--table-creatures", action="store_true",
+                    help="for tables from adventures and books (random encounters), also a card for each creature on them")
     ap.add_argument("--no-ask", action="store_true", help="never ask questions; use saved/default settings")
     ap.add_argument("--calibrate", action="store_true",
                     help="make a printer alignment test page, then enter what you read to correct the back side")
@@ -3265,7 +3526,7 @@ def main(argv=None):
     out = out.with_suffix("") if out.suffix.lower() in (".html", ".pdf") else out
 
     data = data_for(links, a.data_dir, a.refresh, a.brew_dir)
-    cards = fetch_cards(links, Resolver(data, images=a.images != "off"))
+    cards = fetch_cards(links, Resolver(data, images=a.images != "off"), a.table_creatures)
     if not cards:
         print("Nothing to make.")
         return 1

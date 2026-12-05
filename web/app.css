@@ -134,8 +134,21 @@ select { padding-right: 1.4rem; max-width: 12.5rem; }
 .hit .hk { flex: 1; min-width: 0; color: var(--muted); font-size: .9rem; }
 .hit .ha { flex: none; color: var(--ink-soft); font-size: .9rem; font-weight: 700; white-space: nowrap; }
 .hit.added .ha { color: var(--ok); }
-.adder, .texted { padding: 1rem 1.5rem 1.1rem; border-bottom: 1px solid var(--rule); background: #f6f4ec; }
-.adder label, .texted label { display: block; font-size: .95rem; color: var(--ink-soft); margin-bottom: .4rem; }
+/* encounter tables: pick an adventure or book, then add tables (and the creatures on them) */
+.tables select { width: 100%; max-width: 100%; font-size: 1rem; padding: .4rem .5rem; }
+.tables h3 { margin: .9rem 0 .3rem; font: 700 1.05rem var(--serif); }
+.tables details { margin-top: .6rem; }
+.tables summary { font-weight: 700; color: var(--ink); }
+.trows { list-style: none; margin: 0; padding: 0; border: 1px solid #ddd6c8; border-radius: 6px; background: #fff; }
+.trows li { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; padding: .5rem .7rem; }
+.trows li + li { border-top: 1px solid #eee8dc; }
+.trows .tt { flex: 1 1 14rem; min-width: 0; }
+.trows .tn { display: block; font: 500 1.05rem/1.2 var(--serif); }
+.trows .tm { display: block; color: var(--muted); font-size: .88rem; }
+.trows .ta { display: flex; flex-wrap: wrap; gap: .4rem; }
+.trows .done { color: var(--ok); font-weight: 700; font-size: .92rem; }
+.adder, .texted, .tables { padding: 1rem 1.5rem 1.1rem; border-bottom: 1px solid var(--rule); background: #f6f4ec; }
+.adder label, .texted label, .tables label { display: block; font-size: .95rem; color: var(--ink-soft); margin-bottom: .4rem; }
 .adder textarea, .texted textarea { width: 100%; font: .92rem/1.45 ui-monospace, Consolas, monospace; resize: vertical; }
 .adder-actions { display: flex; align-items: center; gap: 1rem; margin-top: .6rem; }
 
@@ -240,7 +253,7 @@ details summary { cursor: pointer; font-size: .95rem; color: var(--ink-soft); pa
   .top { padding-top: 1.5rem; }
   .fan { width: 4.5rem; }
   .runlocal { margin-left: 0; flex: 1 1 100%; }
-  .icard-head, .ruled, .set-body, .adder, .texted, .chooser, .outputs, .finder { padding-left: 1rem; padding-right: 1rem; }
+  .icard-head, .ruled, .set-body, .adder, .texted, .tables, .chooser, .outputs, .finder { padding-left: 1rem; padding-right: 1rem; }
   .row { height: calc(var(--line) * 2); grid-template-columns: minmax(0, 1fr) auto auto; grid-template-rows: var(--line) var(--line);
     grid-template-areas: "name name rm" "kind copies fmt"; gap: 0 .6rem; }
   .row .kind { grid-area: kind; }

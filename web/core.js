@@ -1505,6 +1505,107 @@
   }
 
   // ------------------------------------------------------------------ lookup
+  // ----- tables from adventures and books (random encounters and other tables you roll on)
+  // A table is linked as "adventure.html#cos,4,cardforge:table~<title>[~<n>]" (book.html for books): the adventure's
+  // id, its chapter (so the link also opens the right chapter on 5e.tools), the table's title and, when several tables
+  // share a title, which one.
+  const TABLE_COLOR = "#3d4f3a";
+  const TABLE_DICE_RE = /^\s*\d*d(?:\d+|%)(?:\s*[+x×]\s*\d*d\d+)*\s*$/i;
+
+  /** every table in an adventure or book, in reading order: [{table, path (section names), chapter, page}] */
+  function doc_tables(doc) {
+    const out = [];
+    const walk = (node, path, chapter, page) => {
+      if (isDict(node)) {
+        page = has(node, "page") ? node.page : page;
+        if (get(node, "type") === "table") { out.push({ table: node, path, chapter, page }); return; }
+        const nm = get(node, "name");
+        for (const v of Object.values(node)) {
+          if (isList(v) || isDict(v)) walk(v, typeof nm === "string" && nm ? path.concat([nm]) : path, chapter, page);
+        }
+      } else if (isList(node)) {
+        for (const x of node) walk(x, path, chapter, page);
+      }
+    };
+    or(get(doc, "data"), []).forEach((ch, i) => walk(ch, [], i, null));
+    return out;
+  }
+  /** a column label or section name as plain text */
+  const label_text = v => inline(v).replace(/<[^>]+>/g, "").trim();
+  /** the dice a table is rolled with ('d20', 'd12 + d8', 'd100'), or '' if it isn't a table you roll on */
+  function table_dice(t) {
+    const cols = or(get(t, "colLabels"), []);
+    const d = cols.length ? label_text(cols[0]) : "";
+    return TABLE_DICE_RE.test(d) ? d : "";
+  }
+  /** a table's caption, or (most tables in adventures have none) the section it's in, plus its column if that helps */
+  function table_title(x) {
+    const t = x.table;
+    if (T(get(t, "caption"))) return label_text(t.caption);
+    const sec = x.path.length ? label_text(x.path[x.path.length - 1]) : "Table";
+    const cols = or(get(t, "colLabels"), []);
+    const lab = cols.length > 1 ? label_text(cols[cols.length - 1]) : "";
+    return lab && !sec.toLowerCase().includes(lab.toLowerCase()) ? `${sec}: ${lab}` : sec;
+  }
+  /** a random encounter table: it says so, or it's in a section about encounters and names creatures */
+  function table_is_encounter(x) {
+    if (!table_dice(x.table)) return false;
+    return table_title(x).toLowerCase().includes("encounter")
+      || (x.path.slice(-2).join(" ").toLowerCase().includes("encounter") && table_creatures(x.table).length > 0);
+  }
+  /** the level-band tables in encounters.json (Xanathar's terrains, Bigby's, Spelljammer...) for one book or
+   *  adventure, in doc_tables' form */
+  function encounter_tables(encounters, source) {
+    const out = [];
+    for (const e of or(get(or(encounters, {}), "encounter"), [])) {
+      if (pyStr(get(e, "source", "")).toLowerCase() !== pyStr(source).toLowerCase()) continue;
+      const name = pyStr(get(e, "name", ""));
+      for (const t of or(get(e, "tables"), [])) {
+        let title = name.toLowerCase().includes("encounter") ? name : name + " Encounters";
+        if (get(t, "minlvl") != null && get(t, "maxlvl") != null) title += ` (Levels ${t.minlvl}–${t.maxlvl})`;
+        const rows = or(get(t, "table"), []).map(r => {
+          const roll = get(r, "min") === get(r, "max") ? { exact: get(r, "min") } : { min: get(r, "min"), max: get(r, "max") };
+          return [{ type: "cell", roll }, get(r, "result", "")];
+        });
+        out.push({ table: { type: "table", caption: title, colLabels: [or(get(t, "diceExpression"), "d100"), "Encounter"],
+          colStyles: ["col-2 text-center", "col-10"], rows }, path: ["Random Encounters"], chapter: null, page: get(e, "page") });
+      }
+    }
+    return out;
+  }
+  /** every creature a table names, first appearance first: [{name, url}] (an untagged source means the MM) */
+  function table_creatures(t) {
+    const out = [], seen = new Set();
+    const walk = v => {
+      if (typeof v === "string") {
+        for (const m of v.matchAll(/\{@creature ([^}]*)\}/g)) {
+          const p = m[1].split("|");
+          const name = p[0].trim(), src = p.length > 1 && p[1].trim() ? p[1].trim() : "MM";
+          const key = `${name}_${src}`.toLowerCase();
+          if (name && !seen.has(key)) { seen.add(key); out.push({ name, url: "https://5e.tools/bestiary.html#" + quote(key) }); }
+        }
+      } else if (isDict(v)) { for (const x of Object.values(v)) walk(x); }
+      else if (isList(v)) { for (const x of v) walk(x); }
+    };
+    walk(t);
+    return out;
+  }
+  function build_table_card(x, doc_name, source) {
+    const t = x.table;
+    const b = new Blocks();
+    render_table(Object.fromEntries(Object.entries(t).filter(([k]) => k !== "caption")), b);   // the title is the card's name
+    const dice = table_dice(t), enc = table_is_encounter(x);
+    const short = dice.replace(/ /g, "").length <= 4 ? dice.replace(/ /g, "") : "";
+    return {
+      cat: "other", name: table_title(x), sub: (enc ? "Random encounters" : "Table") + " · " + doc_name,
+      hdr: "", blocks: b.out, src: src_line({ source, page: x.page }), color: TABLE_COLOR,
+      corner: short, creatures: table_creatures(t),
+      back: { kind: "table", label: enc ? "Random Encounters" : "Table", big: short,
+        bigsub: short ? "ROLL" : (dice.toUpperCase() || "TABLE"), line: doc_name,
+        icon: enc ? "skull" : "book", color: TABLE_COLOR },
+    };
+  }
+
   function ent_hash(e, page = "") {
     if (page === "deities.html") return `${pyStr(get(e, "name", ""))}_${pyStr(get(e, "pantheon", ""))}_${pyStr(get(e, "source", ""))}`.toLowerCase();
     if (page === "races.html" && T(get(e, "raceName"))) return `${pyStr(get(e, "name", ""))} (${pyStr(e.raceName)})_${pyStr(get(e, "source", ""))}`.toLowerCase();
@@ -1563,6 +1664,10 @@
         if (raw) throw new Error("class features can't go in a list card");
         return this.resolve_class_feature(u);
       }
+      if (page === "adventure.html" || page === "book.html") {
+        if (raw) throw new Error("tables from adventures and books can't go in a list card");
+        return this.resolve_doc_table(page.slice(0, -5), u);
+      }
       if (!h || !h.includes("_")) throw new Error("link has no entry selected (the part after # is missing)");
       const src = rsplit1(h, "_")[1];
       if (page === "spells.html") {
@@ -1607,6 +1712,54 @@
           + "races, conditions, optional features, rewards, traps, objects, deities, languages, actions, rules are)");
       }
       throw new Error("couldn't find that entry in the 5e.tools data, its partnered/homebrew collection or prerelease content");
+    }
+
+    // ----- tables from adventures and books
+    /** an adventure or book by id ('cos', 'xge'): [its entry in adventures.json / books.json, its contents] */
+    doc(kind, doc_id) {
+      const idx = or(get(this.data.get(`${kind}s.json`), kind), []);
+      const meta = idx.find(x => pyStr(get(x, "id", "")).toLowerCase() === pyStr(doc_id).toLowerCase()) || null;
+      if (meta === null) throw new Error(`there's no ${kind} '${doc_id}' in the 5e.tools data`);
+      const d = this.data.get(`${kind}/${kind}-${pyStr(meta.id).toLowerCase()}.json`);
+      return [meta, or(get(or(d, {}), `${kind}Data`), [{}])[0]];
+    }
+    /** the tables in an adventure's or book's text, then its tables from encounters.json (minus copies of
+     *  tables the text already has) */
+    all_doc_tables(meta, doc) {
+      const text = doc_tables(doc);
+      const last_col = x => JSON.stringify(or(get(x.table, "rows"), []).map(r => inline(isList(r) && r.length ? r[r.length - 1] : r)));
+      const have = new Set(text.map(last_col));
+      const extra = encounter_tables(this.data.get("encounters.json", true), or(get(meta, "source"), get(meta, "id")));
+      return text.concat(extra.filter(x => !have.has(last_col(x))));
+    }
+    /** the tables you roll on in an adventure or book, for picking them:
+     *  [its entry, [{title, dice, encounter, section, url, creatures}]] */
+    doc_table_list(kind, doc_id) {
+      const [meta, doc] = this.doc(kind, doc_id);
+      const out = [], seen = new Map();
+      for (const x of this.all_doc_tables(meta, doc)) {
+        const title = table_title(x);
+        const n = (seen.get(title.toLowerCase()) || 0) + 1;
+        seen.set(title.toLowerCase(), n);
+        const dice = table_dice(x.table);
+        if (!dice) continue;
+        const url = `https://5e.tools/${kind}.html#${pyStr(meta.id).toLowerCase()},` + (x.chapter !== null ? `${x.chapter},` : "")
+          + "cardforge:table~" + quote_all(title) + (n > 1 ? `~${n}` : "");
+        out.push({ title, dice, encounter: table_is_encounter(x), section: x.path.slice(-2).map(label_text).join(" › "), url,
+          creatures: table_creatures(x.table) });
+      }
+      return [meta, out];
+    }
+    resolve_doc_table(kind, u) {
+      const parts = u.fragment.split(",");
+      const sel = parts.slice(1).find(p => p.toLowerCase().startsWith("cardforge:table~"));
+      if (!sel) throw new Error(`that link is the whole ${kind}: pick one of its tables`);
+      const bits = sel.split("~").slice(1).map(unquote).concat([""]);
+      const [meta, doc] = this.doc(kind, unquote(parts[0]).trim());
+      const hits = this.all_doc_tables(meta, doc).filter(x => table_title(x).toLowerCase() === bits[0].trim().toLowerCase());
+      const n = or(_int(bits[1]), 1);
+      if (hits.length < n) throw new Error(`couldn't find the table '${bits[0]}' in ${get(meta, "name")}`);
+      return build_table_card(hits[n - 1], or(get(meta, "name"), meta.id), or(get(meta, "source"), meta.id));
     }
 
     // ----- pictures
@@ -2259,7 +2412,7 @@
     ListSpec, LootSpec, FORMAT_TAGS, calibration_pages, calibration_html, PAPER_MM, fmt_mm,
     // building blocks (tests)
     tx, inline, build_spell, build_monster, build_item, build_generic, build_class_feature, build_list_card, build_loot_card,
-    parse_link, ent_hash, resolve_copy, search_entries, search, search_norm, warnings: () => WARN.slice(), clearWarnings: () => { WARN = []; },
+    parse_link, unquote, ent_hash, resolve_copy, search_entries, search, search_norm, doc_tables, build_table_card, warnings: () => WARN.slice(), clearWarnings: () => { WARN = []; },
   };
 
 
